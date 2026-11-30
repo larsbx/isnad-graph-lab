@@ -13,7 +13,7 @@ transmission requires evidence at the report and route level.
 | theorem | the same files | consequences of the stated premises | Lean 4.34.1, core only |
 | axiom audit | `formal/lean/Audit.lean` | no `sorry`; only `propext`, `Classical.choice`, `Quot.sound` | Lean |
 | conformance | `formal/lean/Conformance.lean`, `formal/vectors/` | the Python verdicts, lifeline phases, common links and defect-lift statistics on the committed graph, and the chain inference and statistics on seeded cases, equal the Lean model's | Lean executable |
-| process model | `formal/quint/transmission.qnt` | invariants over every reachable state of a transmission | Quint 0.33.0; Apalache 0.62.1 and the TLC it bundles (TLA+) |
+| process model | `formal/quint/transmission.qnt` | invariants over every reachable state of a transmission | Quint 0.33.1; Apalache 0.62.1 and the TLC it bundles (TLA+) |
 | implementation | `src/isnad_graph/` | unit, property and regression tests | pytest |
 
 ## What is formalized

@@ -41,16 +41,18 @@ for w in noThreeLinkIsnad noGap noTadlis noHasan; do
 done
 step "quint: the region model's years are Regions.regionYears (formal/lean)"
 REG="$(mktemp)"
-python3 - "$REG" <<'PY'
+python3 - "$REG" "$(pin quint backend)" <<'PY'
 import json, re, subprocess, sys
+BACKEND = sys.argv[2]  # pinned: since 0.33.1 the REPL defaults to a downloaded Rust evaluator
+def repl(expr):
+    return subprocess.run(["npx", "quint", "repl", "--backend", BACKEND,
+                           "-r", "transmission.qnt::lives"], input=expr + "\n",
+                          capture_output=True, text=True, cwd="formal/quint",
+                          check=True).stdout.split(">>>")[1]
 def q(expr):
-    out = subprocess.run(["npx", "quint", "-r", "transmission.qnt::lives"], input=expr + "\n",
-                         capture_output=True, text=True, cwd="formal/quint", check=True).stdout
-    return [int(x) for x in re.findall(r"-?\d+", out.split(">>>")[1])]
+    return [int(x) for x in re.findall(r"-?\d+", repl(expr))]
 def life(expr):
-    out = subprocess.run(["npx", "quint", "-r", "transmission.qnt::lives"], input=expr + "\n",
-                         capture_output=True, text=True, cwd="formal/quint", check=True).stdout
-    return {k: int(v) for k, v in re.findall(r'"(\w+)" -> (-?\d+)', out.split(">>>")[1])}
+    return {k: int(v) for k, v in re.findall(r'"(\w+)" -> (-?\d+)', repl(expr))}
 json.dump({"first": q("FIRST")[0], "last": q("LAST")[0], "span": q("SPAN")[0],
            "a_hear": q("A_HEAR")[0], "a_teach": q("A_TEACH")[0],
            "birth": life("BIRTH"), "death": life("DEATH"),

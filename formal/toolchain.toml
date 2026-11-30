@@ -9,7 +9,7 @@ sha256 = "3013aba02bb8bf31b1cf8c9d956d60fb95bb1c10920dfe91abcaa59cb461ddac"
 dir = "lean-4.34.1-linux"
 
 [quint]
-version = "0.33.0"            # exact in formal/quint/package.json, integrity in package-lock.json
+version = "0.33.1"            # exact in formal/quint/package.json, integrity in package-lock.json
 backend = "typescript"        # the evaluator shipped in the npm package; no runtime download
 seed = "0x2a"
 
