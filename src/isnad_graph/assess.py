@@ -15,6 +15,7 @@ route carries the defect" raise the rate at which the grader rejects them?
 
 from __future__ import annotations
 
+import math
 import re
 from enum import IntEnum, IntFlag
 from typing import NamedTuple
@@ -123,6 +124,19 @@ def parse_grade(text: str) -> Grade:
     return Grade(verdict, scope)
 
 
+def _convolve(a: list[float], b: list[float]) -> list[float]:
+    """Discrete convolution with correctly rounded sums (``math.fsum``).
+
+    ``np.convolve`` and ``ndarray.sum`` dispatch to CPU-dependent SIMD/BLAS
+    kernels, so their last bit varied between CI runners and broke the
+    byte-exact conformance vectors; every float here is reproducible.
+    """
+    def term(k: int) -> float:
+        return math.fsum(a[i] * b[k - i]
+                         for i in range(max(0, k - len(b) + 1), min(k, len(a) - 1) + 1))
+    return [term(k) for k in range(len(a) + len(b) - 1)]
+
+
 def stratified_inference(tables: list[tuple[int, int, int, int]]) -> dict:
     """Tables are (flagged rejected, flagged total, clean rejected, clean total).
 
@@ -132,7 +146,7 @@ def stratified_inference(tables: list[tuple[int, int, int, int]]) -> dict:
     No pseudocounts. Degenerate strata have zero score/variance and a point mass.
     """
     num = den = score = variance = 0.0
-    pmf = np.array([1.0])
+    pmf = [1.0]
     offset = observed = informative = 0
     for a, n1, b, n0 in tables:
         t, r = n1 + n0, a + b
@@ -145,13 +159,14 @@ def stratified_inference(tables: list[tuple[int, int, int, int]]) -> dict:
         variance += v
         informative += int(v > 0)
         lo, hi = max(0, n1 + r - t), min(n1, r)
-        mass = hypergeom.pmf(np.arange(lo, hi + 1), t, r, n1)
-        pmf = np.convolve(pmf, mass)
-        pmf /= pmf.sum()  # floating-point normalization, not a continuity correction
+        mass = hypergeom.pmf(np.arange(lo, hi + 1), t, r, n1).tolist()
+        pmf = _convolve(pmf, mass)
+        total = math.fsum(pmf)  # floating-point normalization, not a continuity correction
+        pmf = [x / total for x in pmf]
         offset += lo
         observed += a
     i = observed - offset
-    p_exact = min(1.0, 2 * min(float(pmf[:i + 1].sum()), float(pmf[i:].sum())))
+    p_exact = min(1.0, 2 * min(math.fsum(pmf[:i + 1]), math.fsum(pmf[i:])))
     return {"risk_ratio_mh": round(num / den, 3) if den else None,
             "risk_ratio_status": "finite" if den else "infinite" if num else "undefined",
             "z_cmh": round(score / np.sqrt(variance), 4) if variance else None,
