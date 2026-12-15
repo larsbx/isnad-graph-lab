@@ -39,6 +39,12 @@ with a mismatch, and prints the mismatches it found.
 * `lifespan`: `[[death, birth, age, tabaqa], expected]` of a narrator, each range
   `[lo, hi]` or null: `Lifespan.Evidence.span` and its point estimates (twice).
 
+* `lexicon`: `sigha`'s tables are `Sigha.words`, `phrases`, `postVerbs`, `kin`,
+  `conjunctions`, and the proclitic table is `procliticWords`, both as
+  Python and as `procliticWordsComputed` find it;
+* `gap`: `[tokens, [mode, post | null, tahwil, conjunction, kin | null]]`: `Sigha.readGap`;
+* `links`: `[path, own, neighbours, modes, filled, borrowed]`: `Sigha.linkModes`, `borrowed`.
+
 With `--regions FILE` it instead checks the Quint model's critical years
 (`tools/verify.sh` writes FILE from the Quint REPL): `REGIONS` is
 `Regions.regionYears CUTS SPAN FIRST LAST`, and FIRST, 0 and 1 are cuts and
@@ -268,6 +274,59 @@ def row (j : Json) : Except String (Bool × String) := do
 
 end LifespanRow
 
+namespace SighaRow
+open Isnad.Sigha
+
+def mode (j : Json) : Except String Mode := do pure (Mode.ofCode (← j.getNat?))
+def optMode (j : Json) : Except String (Option Mode) := if j.isNull then pure none else some <$> mode j
+def strs (j : Json) : Except String (List String) := do (← j.getArr?).toList.mapM (·.getStr?)
+
+def lexicon (j : Json) : Except String Bool := do
+  let words' ← (← j.getObjValAs? (Array Json) "words").toList.mapM fun r => do
+    let a ← r.getArr?; pure (← a[0]!.getStr?, ← mode a[1]!)
+  let phrases' ← (← j.getObjValAs? (Array Json) "phrases").toList.mapM fun r => do
+    let a ← r.getArr?; pure ((← a[0]!.getStr?, ← a[1]!.getStr?), ← mode a[2]!)
+  let post' ← (← j.getObjValAs? (Array Json) "post").toList.mapM fun r => do
+    let a ← r.getArr?; pure (← a[0]!.getStr?, ← mode a[1]!)
+  let procl ← (← j.getObjValAs? (Array Json) "proclitic").toList.mapM fun r => do
+    let a ← r.getArr?; pure (← a[0]!.getStr?, ← a[1]!.getStr?)
+  return words' == words && phrases' == phrases && post' == postVerbs &&
+    (← strs (← j.getObjVal? "kin")) == kin.mergeSort (· < ·) &&
+    (← strs (← j.getObjVal? "conjunctions")) == conjunctions.mergeSort (· < ·) &&
+    procl == procliticWords && procliticWordsComputed == procliticWords
+
+def gap (j : Json) : Except String (Bool × String) := do
+  let a ← j.getArr?
+  let g := readGap (← strs a[0]!)
+  let x ← a[1]!.getArr?
+  let kinWant ← if x[4]!.isNull then pure none else do
+    let k ← x[4]!.getArr?; pure (some (← mode k[0]!, ← mode k[1]!))
+  let ok := g.mode == (← mode x[0]!) && g.post == (← optMode x[1]!) && g.tahwil == (← x[2]!.getBool?) &&
+    g.conjunction == (← x[3]!.getBool?) && g.kin == kinWant
+  return (ok, s!"{a[0]!.compress} → {repr g}")
+
+def reading (j : Json) : Except String (List ((Int × Int) × Mode) × List ((Int × Int) × (Mode × Mode))) := do
+  let a ← j.getArr?
+  let pairs ← (← a[0]!.getArr?).toList.mapM fun r => do
+    let v ← r.getArr?; pure ((← v[0]!.getInt?, ← v[1]!.getInt?), ← mode v[2]!)
+  let hops ← (← a[1]!.getArr?).toList.mapM fun r => do
+    let v ← r.getArr?; pure ((← v[0]!.getInt?, ← v[1]!.getInt?), (← mode v[2]!, ← mode v[3]!))
+  return (pairs, hops)
+
+def links (j : Json) : Except String (Bool × String) := do
+  let a ← j.getArr?
+  let path ← ints a[0]!
+  let (op, oh) ← reading a[1]!
+  let others ← (← a[2]!.getArr?).toList.mapM reading
+  let own := linkModes path op oh
+  let (filled, k) := borrowed own (others.map fun (p, h) => linkModes path p h)
+  let modes ← (← a[3]!.getArr?).toList.mapM mode
+  let fill ← (← a[4]!.getArr?).toList.mapM mode
+  return (own == modes && filled == fill && k == (← a[5]!.getNat?),
+    s!"{a[0]!.compress} → {repr own}, {repr filled}, {k}")
+
+end SighaRow
+
 def check (name : String) (rows : Array Json)
     (row : Json → Except String (Bool × String)) : IO Bool := do
   let mut bad : Array String := #[]
@@ -451,4 +510,8 @@ def main (args : List String) : IO UInt32 := do
   let nm ← check "normalize" (← IO.ofExcept (j.getObjValAs? (Array Json) "normalize")) NormalizeRow.normalize
   let sh ← check "shape" (← IO.ofExcept (j.getObjValAs? (Array Json) "shape")) NormalizeRow.shape
   let ls ← check "lifespan" (← IO.ofExcept (j.getObjValAs? (Array Json) "lifespan")) LifespanRow.row
-  return if v && c && p && l && i && st && ac && rp && nm && sh && ls then 0 else 1
+  let lex ← IO.ofExcept (SighaRow.lexicon (← IO.ofExcept (j.getObjVal? "lexicon")))
+  IO.println s!"lexicon: Python's tables are Sigha's: {lex}"
+  let gp ← check "gap" (← IO.ofExcept (j.getObjValAs? (Array Json) "gap")) SighaRow.gap
+  let lk ← check "links" (← IO.ofExcept (j.getObjValAs? (Array Json) "links")) SighaRow.links
+  return if v && c && p && l && i && st && ac && rp && nm && sh && ls && lex && gp && lk then 0 else 1

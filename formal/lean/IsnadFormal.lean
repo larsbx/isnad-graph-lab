@@ -12,3 +12,4 @@ import IsnadFormal.Transmission
 import IsnadFormal.Assess
 import IsnadFormal.Normalize
 import IsnadFormal.Lifespan
+import IsnadFormal.Sigha

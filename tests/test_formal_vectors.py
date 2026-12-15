@@ -100,3 +100,13 @@ def test_lifespan_vectors_cover_every_basis_and_both_conflicts():
     conflicts = [row for row in rows if row[1][6]]
     assert any(e[1][0] > e[0][1] for e, _ in conflicts)  # born after the recorded death
     assert any(e[2] is not None and e[1][0] <= e[0][1] for e, _ in conflicts)  # age mismatch
+
+
+def test_sigha_vectors_cover_every_reading():
+    data = json.loads(VECTORS.read_text(encoding="utf-8"))
+    gaps, links = data["gap"], data["links"]
+    assert all(any(row[1][k] for row in gaps) for k in (2, 3))  # tahwil, conjunction
+    assert any(row[1][1] is not None for row in gaps) and any(row[1][4] for row in gaps)
+    assert len({row[1][0] for row in gaps}) >= 12  # nearly every mode read
+    assert any(row[5] > 0 for row in links) and any(row[5] == 0 and row[2] for row in links)
+    assert any(-1 in row[0] for row in links) and data["lexicon"]["proclitic"]

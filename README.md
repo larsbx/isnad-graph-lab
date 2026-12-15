@@ -548,14 +548,18 @@ properties of the corpus representation, dating bounds and link flags
   so an `impossible` link is ruled out by the records themselves, and an
   `implausible` one under the stated 120-year and ṭabaqa assumptions
   (`documented_sound`, `impossible_sound_evidence`, `bounds_sound`,
-  `refuted_sound_assumed`).
+  `refuted_sound_assumed`);
+* the formula lexicon is a function whose ambiguous class is exactly ʿan,
+  anna, qāla, dhakara and rawā, and a mode borrowed from a neighbouring report
+  never overwrites one the report itself reads (`ambiguous_iff`,
+  `words_functional`, `proclitic_consistent`, `borrowed_spec`).
 
 Two checks tie the proofs to the code and the data:
 
 * the Python verdicts, chain and report assessments, lifeline phases, common
   links and defect-lift statistics on the committed graph, and the chain
   inference and further statistics on seeded cases, are checked against the
-  Lean model (`formal/vectors`, 35,811 rows, all agree; the exact p in exact arithmetic,
+  Lean model (`formal/vectors`, 40,811 rows and the formula lexicon, all agree; the exact p in exact arithmetic,
   so scipy's floating-point p values are confirmed to a relative 10⁻⁹, down to
   4.8 × 10⁻⁶³);
 * the transmission process, with formulas of transmission, irsāl and tadlīs,

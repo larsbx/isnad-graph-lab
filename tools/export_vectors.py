@@ -44,6 +44,13 @@
   the evidence as ``lifespan.lifespans`` reads it (each range ``[lo, hi]`` or
   null) and the committed bounds; narrators evenly spaced by id, one per
   distinct basis and conflict, and every one with an age and a recorded death.
+* ``lexicon``: ``sigha``'s tables (``WORDS``, ``PHRASES``, ``POST_VERBS``, ``KIN``,
+  ``CONJUNCTIONS``) and the proclitic-initial words with their letter dropped.
+* ``gap``: ``[tokens, [mode, post | null, tahwil, conjunction, kin | null]]`` as
+  ``sigha.read_gap`` reads seeded normalized tokens.
+* ``links``: ``[path, own, neighbours, modes, filled, borrowed]`` as
+  ``sigha.link_modes`` and ``borrowed_modes`` give them for seeded readings,
+  each reading ``[pairs, hops]``.
 * ``stratified``: ``[strata, risk_ratio_mh | null, risk_ratio_status, z_cmh | null,
   p_exact | null, n_informative_strata]`` as ``assess.stratified_inference``
   computes them, each stratum ``[a, n1, b, n0]``: every published defect-lift
@@ -68,6 +75,7 @@ import numpy as np
 import pandas as pd
 
 from isnad_graph.analysis import bundle_nodes, common_link, strand
+from isnad_graph.arabic import normalize as normalize_text
 from isnad_graph.assess import Defect, defect_lift, stratified_inference, structural_verdict
 from isnad_graph.build import explode_links
 from isnad_graph.chains import normalize
@@ -76,7 +84,20 @@ from isnad_graph.inference import Mention, abstention, infer_source_chain
 from isnad_graph.lifespan import AGE_TOL, _interval, estimate, tabaqa_deaths
 from isnad_graph.lives import link_windows, phases
 from isnad_graph.schema import PROPHET_ID, LinkFlag, Provenance
-from isnad_graph.sigha import Mode, mode_class
+from isnad_graph.sigha import (
+    COMPILER,
+    CONJUNCTIONS,
+    KIN,
+    PHRASES,
+    POST_VERBS,
+    WORDS,
+    Mode,
+    Readings,
+    borrowed_modes,
+    link_modes,
+    mode_class,
+    read_gap,
+)
 
 PER_VERDICT = 1500
 INFERENCE_CASES, SEED = 3000, 0x2A
@@ -239,6 +260,54 @@ def lifespan_rows(narrators: pd.DataFrame, per: int = 3000) -> list[list]:
               twice(est.birth_est[i]), twice(est.death_est[i])]] for i in pick]
 
 
+def lexicon() -> dict:
+    return {"words": [[w, int(m)] for w, m in WORDS.items()],
+            "phrases": [[a, b, int(m)] for (a, b), m in PHRASES.items()],
+            "post": [[w, int(m)] for w, m in POST_VERBS.items()],
+            "kin": sorted(KIN), "conjunctions": sorted(CONJUNCTIONS),
+            "proclitic": [[w, w[1:]] for w in WORDS if w[:1] in "وف" and len(w) > 2]}
+
+
+def gap_rows(n: int = 3000, seed: int = SEED) -> list[list]:
+    rng = random.Random(seed)
+    vocab = [*WORDS, *(w for p in PHRASES for w in p), *POST_VERBS, *sorted(KIN), "ح", "و", "او",
+             *("و" + w for w in list(WORDS)[:20]), *("حو" + w for w in list(WORDS)[:20]),
+             "بن", "ابي", "رضي", "الله", "فلان"]
+    rows = []
+    while len(rows) < n:
+        tokens = [rng.choice(vocab) for _ in range(rng.randrange(7))]
+        if normalize_text(" ".join(tokens)).split() != tokens:
+            continue  # normalization is an input here: keep tokens it leaves alone
+        g = read_gap(" ".join(tokens))
+        rows.append([tokens, [int(g.mode), None if g.post is None else int(g.post), g.tahwil,
+                              g.conjunction, None if g.kin is None else [int(x) for x in g.kin]]])
+    return rows
+
+
+def link_rows(n: int = 2000, seed: int = SEED) -> list[list]:
+    rng = random.Random(seed)
+    mode = lambda: rng.choice(list(Mode))  # noqa: E731
+
+    def reading(path: list[int]) -> Readings:
+        pairs = {(s, t): mode() for t, s in pairwise(path) if rng.random() < 0.5}
+        pairs |= {(COMPILER, t): mode() for t in path if rng.random() < 0.15}
+        hops = {(path[j + 1], path[j - 1]): (mode(), mode())
+                for j in range(1, len(path) - 1) if rng.random() < 0.3}
+        return Readings(pairs, hops)
+
+    enc = lambda r: [[[s, t, int(m)] for (s, t), m in r.pairs.items()],  # noqa: E731
+                     [[s, t, int(a), int(b)] for (s, t), (a, b) in r.hops.items()]]
+    rows = []
+    for _ in range(n):
+        apex = [PROPHET_ID] if rng.random() < 0.5 else []
+        path = apex + rng.sample(range(1, 9), rng.randint(1, 6))
+        own, others = reading(path), [reading(path) for _ in range(rng.randrange(4))]
+        filled, k = borrowed_modes(path, own, others)
+        rows.append([path, enc(own), [enc(r) for r in others],
+                     [int(m) for m in link_modes(path, own)], [int(m) for m in filled], k])
+    return rows
+
+
 def _defaults() -> tuple[Fraction, int]:
     p = inspect.signature(common_link).parameters
     return Fraction(str(p["dominance"].default)), p["min_chains"].default
@@ -311,7 +380,10 @@ def vectors(g: IsnadGraph) -> dict:
             "report": report_rows(g),
             "normalize": normalize_rows(),
             "shape": shape_rows(g.frame("chains")),
-            "lifespan": lifespan_rows(g.frame("narrators"))}
+            "lifespan": lifespan_rows(g.frame("narrators")),
+            "lexicon": lexicon(),
+            "gap": gap_rows(),
+            "links": link_rows()}
 
 
 def render(data: dict) -> str:
