@@ -68,3 +68,15 @@ def test_stratified_vectors_cover_the_published_comparisons_and_edge_cases():
     assert any(row[4] is None for row in rows) and min(r[4] for r in rows if r[4]) < 1e-60
     assert any(len(row[0]) == 3 for row in rows)  # three strata pool
     assert any(n1 == 0 or n0 == 0 for row in rows for _, n1, _, n0 in row[0])
+
+
+def test_assess_vectors_cover_every_flag_verdict_and_report_outcome():
+    data = json.loads(VECTORS.read_text(encoding="utf-8"))
+    chains, reports = data["assess"], data["report"]
+    assert {row[5] for row in chains} == set(range(6))  # every verdict
+    assert {bit for row in chains for bit in (1, 2, 4, 8) if row[6] & bit} == {1, 2, 4, 8}
+    assert any(not row[1] for row in chains)  # a chain without links
+    assert any(n[0] is None and not n[1] for row in chains for lk in row[1] for n in lk[:2])
+    assert {row[2] != 0 for row in reports} == {True, False}
+    assert any(all(v > 1 for v, _ in row[0]) for row in reports)  # no acceptable route
+    assert any(len(row[0]) > 1 and row[2] != 0 for row in reports)  # shared across routes

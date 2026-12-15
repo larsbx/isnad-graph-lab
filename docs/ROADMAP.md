@@ -25,6 +25,7 @@ introduced this file.
 | Grade provenance | #3 | cross-recension and edition identity on every grading row |
 | Time and place | #7 | the parts listed below |
 | Formal foundations | #8 | Lean theorems on the classical rules, conformance against the graph, Quint/Apalache model of transmission, pinned toolchains, session hooks ([PROCESS](PROCESS.md)) |
+| Chain and report assessment, formalized | — | `Assess.lean`: `assess_chains` and `report_assessment` with their theorems, checked on 2,408 chains and 1,566 reports. Writing it found 42 chains (13 verdicts, 8 report verdicts, all ḥasan → ḍaʿīf) scored as if an unranked narrator were absent; corrected, with a regression test |
 
 The time-and-place milestone (#7) consists of:
 

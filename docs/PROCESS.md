@@ -12,7 +12,7 @@ transmission requires evidence at the report and route level.
 | definition | `formal/lean/Hadith/ClassicalCriteria.lean`, `formal/lean/IsnadFormal/*.lean` | the cited criteria and the graph’s observational inputs | — |
 | theorem | the same files | consequences of the stated premises | Lean 4.34.1, core only |
 | axiom audit | `formal/lean/Audit.lean` | no `sorry`; only `propext`, `Classical.choice`, `Quot.sound` | Lean |
-| conformance | `formal/lean/Conformance.lean`, `formal/vectors/` | the Python verdicts, lifeline phases, common links and defect-lift statistics on the committed graph, and the chain inference and statistics on seeded cases, equal the Lean model's | Lean executable |
+| conformance | `formal/lean/Conformance.lean`, `formal/vectors/` | the Python verdicts, chain and report assessments, lifeline phases, common links and defect-lift statistics on the committed graph, and the chain inference and statistics on seeded cases, equal the Lean model's | Lean executable |
 | process model | `formal/quint/transmission.qnt` | invariants over every reachable state of a transmission | Quint 0.33.1; Apalache 0.62.1 and the TLC it bundles (TLA+) |
 | implementation | `src/isnad_graph/` | unit, property and regression tests | pytest |
 
@@ -28,6 +28,8 @@ transmission requires evidence at the report and route level.
 | Dates at which both could be alive | Interval constraints | `muasara`, `withinBothLives` | `refuted_sound`, `unrefuted_complete`, `liqa_muasara`, `refuted_no_attested_meeting` |
 | Explicit hearing from a known mudallis | al-Shāfiʿī, *al-Risāla*, p. 378 | `shafiiAccepts` | `shafii_requires_explicit`, `explicit_clears` |
 | Flag for a known mudallis with ambiguous wording | Graph defect labeling | `tadlisDefect` | `tadlis_iff_ambiguous` |
+| A chain's defects, weakest rank and verdict | `assess.assess_chains` | `Assess.Chain.defects`, `worst`, `verdict` | `defects_has`, `tadlis_flags`, `verdict_weakest`, `unranked_not_acceptable`, `gap_not_acceptable'`, `verdict_sahih_iff` |
+| A report's best verdict, and the defects every acceptable route shares | `assess.report_assessment` | `Assess.best`, `Assess.shared` | `best_spec`, `best_acceptable_iff`, `shared_has`, `clean_route_clears`, `report_perm` |
 | the graph's chronology verdict | `lifespan.feasibility` | `chronology` | `impossible_sound` |
 | the lifeline window with minimum ages | `lives.lifeline` | `window_iff` | `window_iff` |
 | the lifeline's phases | `lives.phases` | `phases` | `phases_partition` (tiling, maximality, pointwise soundness) |

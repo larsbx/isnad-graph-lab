@@ -24,6 +24,12 @@ with a mismatch, and prints the mismatches it found.
   each stratum `[a, n1, b, n0]`. Recomputed exactly: the risk ratio to its
   3 decimals, z to its 4 (by squares: z = S/√V), p to a relative 1e-9.
 
+* `assess`: `[apex, links, head_gap, tail_gap, worst | null, verdict, defects]`,
+  each narrator `[rank | null, prophet]`, each link `[src, dst, gap, mudallis,
+  mode_class, impossible]`: `Assess.Chain.worst`, `verdict`, `defects.code`;
+* `report`: `[routes, best, shared]`, each route `[verdict, defects]`:
+  `Assess.best`, `Assess.shared`.
+
 With `--regions FILE` it instead checks the Quint model's critical years
 (`tools/verify.sh` writes FILE from the Quint REPL): `REGIONS` is
 `Regions.regionYears CUTS SPAN FIRST LAST`, and FIRST, 0 and 1 are cuts and
@@ -151,6 +157,46 @@ def stratifiedRow (j : Json) : Except String (Bool × String) := do
       Q.near pq exact (exact.mul ⟨1, 10 ^ 9⟩))
   let ok := rrOk && zpOk && status == (← a[2]!.getStr?) && informative == (← a[5]!.getNat?)
   return (ok, s!"{a[0]!.compress}: status {status}, informative {informative}")
+
+namespace AssessRow
+open Isnad.Assess
+
+def narrator (j : Json) : Except String Narrator := do
+  let a ← j.getArr?
+  return { rank := ← (← optInt a[0]!).mapM fun i => pure i.toNat, prophet := ← a[1]!.getBool? }
+
+def modeClass : String → Except String ModeClass
+  | "explicit" => pure .explicit | "written" => pure .written
+  | "ambiguous" => pure .ambiguous | "unread" => pure .unread
+  | x => throw s!"unknown mode class {x}"
+
+def link (j : Json) : Except String Link := do
+  let a ← j.getArr?
+  return { src := ← narrator a[0]!, dst := ← narrator a[1]!, gap := ← a[2]!.getBool?,
+           mudallis := ← a[3]!.getBool?, mode := ← modeClass (← a[4]!.getStr?),
+           impossible := ← a[5]!.getBool? }
+
+def chain (j : Json) : Except String (Bool × String) := do
+  let a ← j.getArr?
+  let c : Assess.Chain :=
+    { apex := ← narrator a[0]!, links := ← (← a[1]!.getArr?).toList.mapM link,
+      headGap := ← a[2]!.getBool?, tailGap := ← a[3]!.getBool? }
+  let worst ← (← optInt a[4]!).mapM fun i => pure i.toNat
+  let ok := c.worst == worst && c.verdict.code == (← a[5]!.getNat?) &&
+    c.defects.code == (← a[6]!.getNat?)
+  return (ok, s!"worst {c.worst}, verdict {c.verdict.code}, defects {c.defects.code}")
+
+def report (j : Json) : Except String (Bool × String) := do
+  let a ← j.getArr?
+  let rs ← (← a[0]!.getArr?).toList.mapM fun r => do
+    let v ← r.getArr?
+    pure ({ verdict := Verdict.ofCode (← v[0]!.getNat?), defects := Defects.ofCode (← v[1]!.getNat?) } : Route)
+  let best := (best rs).map (·.code)
+  let shared := (shared rs).code
+  return (best == some (← a[1]!.getNat?) && shared == (← a[2]!.getNat?),
+    s!"{a[0]!.compress} → best {best}, shared {shared}")
+
+end AssessRow
 
 def check (name : String) (rows : Array Json)
     (row : Json → Except String (Bool × String)) : IO Bool := do
@@ -330,4 +376,6 @@ def main (args : List String) : IO UInt32 := do
     (commonLinkRow dom[0]! dom[1]! minChains)
   let i ← check "inference" (← IO.ofExcept (j.getObjValAs? (Array Json) "inference")) inferenceRow
   let st ← check "stratified" (← IO.ofExcept (j.getObjValAs? (Array Json) "stratified")) stratifiedRow
-  return if v && c && p && l && i && st then 0 else 1
+  let ac ← check "assess" (← IO.ofExcept (j.getObjValAs? (Array Json) "assess")) AssessRow.chain
+  let rp ← check "report" (← IO.ofExcept (j.getObjValAs? (Array Json) "report")) AssessRow.report
+  return if v && c && p && l && i && st && ac && rp then 0 else 1

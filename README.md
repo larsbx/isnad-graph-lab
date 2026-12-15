@@ -532,14 +532,22 @@ properties of the corpus representation, dating bounds and link flags
   (`pExact_swap`, `score_swap_pooled`, `pExact_degenerate`, `var_eq_zero_iff`,
   `pExact_pos`);
 * a lifeline's phases tile the life, alternate, and are of the right kind at
-  every point (`phases_partition`).
+  every point (`phases_partition`);
+* a chain's assessment: it carries a defect iff a link does; the tadlīs flags
+  are the mudallis-with-ambiguous-formula defect split by rank; the weakest
+  narrator bounds the verdict; a majhūl narrator or a gap is never acceptable
+  (`defects_has`, `tadlis_flags`, `verdict_weakest`, `unranked_not_acceptable`,
+  `verdict_sahih_iff`); and a report's: its best verdict is attained, it is
+  acceptable iff a route is, a defect counts against it iff every acceptable
+  route carries it, and the order of routes is immaterial (`best_spec`,
+  `best_acceptable_iff`, `shared_has`, `clean_route_clears`, `report_perm`).
 
 Two checks tie the proofs to the code and the data:
 
-* the Python verdicts, lifeline phases, common links and defect-lift
-  statistics on the committed graph, and the chain inference and further
-  statistics on seeded cases, are checked against the Lean model
-  (`formal/vectors`, 17,350 rows, all agree; the exact p in exact arithmetic,
+* the Python verdicts, chain and report assessments, lifeline phases, common
+  links and defect-lift statistics on the committed graph, and the chain
+  inference and further statistics on seeded cases, are checked against the
+  Lean model (`formal/vectors`, 21,324 rows, all agree; the exact p in exact arithmetic,
   so scipy's floating-point p values are confirmed to a relative 10⁻⁹, down to
   4.8 × 10⁻⁶³);
 * the transmission process, with formulas of transmission, irsāl and tadlīs,

@@ -25,6 +25,15 @@
   compute them, each mention ``[rawi_id | null, start, end]``. The graph keeps no
   raw mentions, so these are drawn from a seeded generator, over an alphabet
   that straddles every bound of the taḥwīl regex, with ties in position.
+* ``assess``: ``[apex, links, head_gap, tail_gap, worst_rank | null, verdict, defects]``
+  of a chain as the committed graph stores them, each narrator ``[rank | null,
+  prophet]``, each link ``[src, dst, gap, mudallis, mode_class, impossible]``:
+  chains evenly spaced by id, every chain naming an unranked narrator, and
+  one per distinct outcome (weakest rank, verdict, defects, end gaps, links).
+* ``report``: ``[routes, best_verdict, shared_defects]`` of a report as stored,
+  each route ``[verdict, defects]``: reports evenly spaced by id, every report
+  with a chain naming an unranked narrator, and one per distinct outcome
+  (best verdict, shared defects, an acceptable route or not).
 * ``stratified``: ``[strata, risk_ratio_mh | null, risk_ratio_status, z_cmh | null,
   p_exact | null, n_informative_strata]`` as ``assess.stratified_inference``
   computes them, each stratum ``[a, n1, b, n0]``: every published defect-lift
@@ -55,6 +64,7 @@ from isnad_graph.inference import Mention, abstention, infer_source_chain
 from isnad_graph.lifespan import estimate
 from isnad_graph.lives import link_windows, phases
 from isnad_graph.schema import PROPHET_ID, Provenance
+from isnad_graph.sigha import Mode, mode_class
 
 PER_VERDICT = 1500
 INFERENCE_CASES, SEED = 3000, 0x2A
@@ -132,6 +142,46 @@ def phase_rows(narrators: pd.DataFrame, edges: pd.DataFrame,
             for h, t in [(pair(h0, h1), pair(t0, t1))]]
 
 
+def assess_rows(g: IsnadGraph, per: int = 2000) -> list[list]:
+    n = g.frame("narrators").set_index("id")
+    chains = g.frame("chains").sort_values("chain_id")
+    unranked = set(n.index[n.rank_no.isna() & (n.index != PROPHET_ID)])
+    outcome = chains.assign(linkless=chains.path.map(len).lt(2))[
+        ["worst_rank", "verdict", "defects", "head_gap", "tail_gap", "linkless"]].astype("float64")
+    chosen = chains.iloc[sorted({*_evenly(len(chains), per),
+                                 *np.flatnonzero(~outcome.fillna(-1).duplicated()),
+                                 *np.flatnonzero(chains.path.map(
+                                     lambda p: any(int(x) in unranked for x in p)))})]
+    impossible = (g.frame("transmissions").set_index(["src", "dst"]).chronology.eq("impossible"))
+    who = lambda i: [_int(n.rank_no.get(i)), bool(i == PROPHET_ID)]  # noqa: E731
+    mudallis = n.has_tadlis.fillna(False).astype(bool)
+    rows = []
+    for c in chosen.itertuples(index=False):
+        p = [int(x) for x in c.path]
+        links = [[who(s), who(d), bool(f), bool(mudallis.get(d, False)),
+                  mode_class(Mode(int(m))), bool(impossible.get((s, d), False))]
+                 for s, d, f, m in zip(p[:-1], p[1:], c.links, c.modes, strict=True)]
+        rows.append([who(p[0]), links, bool(c.head_gap), bool(c.tail_gap), _int(c.worst_rank),
+                     int(c.verdict), int(c.defects)])
+    return rows
+
+
+def report_rows(g: IsnadGraph, per: int = 1500) -> list[list]:
+    chains = g.frame("chains")
+    any_ok = chains.verdict.le(1).groupby(chains.hadith_id).any()
+    h = g.frame("hadiths").set_index("id").loc[any_ok.index].sort_index()
+    outcome = h[["best_verdict", "shared_defects"]].assign(ok=any_ok).astype("float64")
+    n = g.frame("narrators")
+    unranked = set(n.id[n.rank_no.isna() & n.id.ne(PROPHET_ID)])
+    named = set(chains.hadith_id[chains.path.map(lambda p: any(int(x) in unranked for x in p))])
+    ids = h.index[sorted({*_evenly(len(h), per), *np.flatnonzero(~outcome.duplicated()),
+                          *np.flatnonzero(h.index.isin(named))})]
+    mine = chains[chains.hadith_id.isin(ids)].sort_values("chain_id")
+    routes = {i: [[int(v), int(x)] for v, x in zip(d.verdict, d.defects, strict=True)]
+              for i, d in mine.groupby("hadith_id")}
+    return [[routes[i], int(h.best_verdict[i]), int(h.shared_defects[i])] for i in ids]
+
+
 def _defaults() -> tuple[Fraction, int]:
     p = inspect.signature(common_link).parameters
     return Fraction(str(p["dominance"].default)), p["min_chains"].default
@@ -199,7 +249,9 @@ def vectors(g: IsnadGraph) -> dict:
             "phases": phase_rows(g.frame("narrators"), g.frame("transmissions")),
             "common_link": common_link_rows(g.frame("chains")),
             "inference": inference_rows(),
-            "stratified": stratified_rows(g)}
+            "stratified": stratified_rows(g),
+            "assess": assess_rows(g),
+            "report": report_rows(g)}
 
 
 def render(data: dict) -> str:

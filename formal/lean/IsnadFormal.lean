@@ -9,3 +9,4 @@ import IsnadFormal.Inference
 import IsnadFormal.Stratified
 import IsnadFormal.Regions
 import IsnadFormal.Transmission
+import IsnadFormal.Assess
