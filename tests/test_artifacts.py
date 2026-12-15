@@ -111,3 +111,24 @@ def test_manifest_comparisons_reproduce_from_committed_inputs(g):
     for recomputed, saved in zip(actual, assessment["defect_lift"], strict=True):
         assert recomputed.pop("p_exact") == pytest.approx(saved["p_exact"], rel=1e-12, abs=0)
         assert recomputed == {k: v for k, v in saved.items() if k != "p_exact"}
+
+
+def test_assessments_of_chains_with_an_unranked_narrator_are_current(g):
+    """An unranked narrator is majhūl (rank 9), not absent (``Isnad.unknown_not_sahih``):
+    the committed verdicts of the chains that name one, and of their reports, are what
+    ``assess_chains`` and ``report_assessment`` give today."""
+    from isnad_graph.assess import assess_chains, report_assessment
+    from isnad_graph.build import explode_links
+
+    n, chains = g.frame("narrators"), g.frame("chains")
+    unranked = set(n.id[n.rank_no.isna() & n.id.ne(PROPHET_ID)])
+    sub = chains[chains.path.map(lambda p: any(int(x) in unranked for x in p))]
+    assert len(sub) > 0
+    fresh = assess_chains(sub, explode_links(sub), n, g.frame("transmissions"))
+    fresh = fresh.set_index("chain_id")
+    stored = sub.set_index("chain_id")[["worst_rank", "verdict", "defects"]]
+    assert stored.astype("float64").equals(fresh[stored.columns].astype("float64"))
+    reports = chains[chains.hadith_id.isin(sub.hadith_id)]
+    stored_r = g.frame("hadiths").set_index("id").loc[reports.hadith_id.unique(),
+                                                      ["best_verdict", "shared_defects"]]
+    assert stored_r.astype("int64").sort_index().equals(report_assessment(reports).sort_index())
