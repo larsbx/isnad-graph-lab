@@ -34,6 +34,11 @@
   each route ``[verdict, defects]``: reports evenly spaced by id, every report
   with a chain naming an unranked narrator, and one per distinct outcome
   (best verdict, shared defects, an acceptable route or not).
+* ``normalize``: ``[items, prophetic, path, links, head_gap, tail_gap, repeats]``
+  as ``chains.normalize`` gives them for a seeded source chain, compiler first,
+  each item ``["n", id]`` or ``["m", flag]``.
+* ``shape``: ``[path, links, head_gap, tail_gap]`` of committed chains, evenly
+  spaced, and every one with a repeat, a head gap or equal neighbours.
 * ``stratified``: ``[strata, risk_ratio_mh | null, risk_ratio_status, z_cmh | null,
   p_exact | null, n_informative_strata]`` as ``assess.stratified_inference``
   computes them, each stratum ``[a, n1, b, n0]``: every published defect-lift
@@ -51,6 +56,7 @@ import inspect
 import json
 import random
 from fractions import Fraction
+from itertools import pairwise
 from pathlib import Path
 
 import numpy as np
@@ -59,11 +65,12 @@ import pandas as pd
 from isnad_graph.analysis import bundle_nodes, common_link, strand
 from isnad_graph.assess import Defect, defect_lift, stratified_inference, structural_verdict
 from isnad_graph.build import explode_links
+from isnad_graph.chains import normalize
 from isnad_graph.graph import IsnadGraph
 from isnad_graph.inference import Mention, abstention, infer_source_chain
 from isnad_graph.lifespan import estimate
 from isnad_graph.lives import link_windows, phases
-from isnad_graph.schema import PROPHET_ID, Provenance
+from isnad_graph.schema import PROPHET_ID, LinkFlag, Provenance
 from isnad_graph.sigha import Mode, mode_class
 
 PER_VERDICT = 1500
@@ -182,6 +189,30 @@ def report_rows(g: IsnadGraph, per: int = 1500) -> list[list]:
     return [[routes[i], int(h.best_verdict[i]), int(h.shared_defects[i])] for i in ids]
 
 
+def normalize_rows(n: int = 3000, seed: int = SEED) -> list[list]:
+    rng = random.Random(seed)
+    flags = {1000 + int(f): f for f in LinkFlag if f}
+    rows = []
+    for _ in range(n):
+        src = [rng.choice(list(flags)) if rng.random() < 0.3 else rng.randint(1, 4)
+               for _ in range(rng.randrange(9))]
+        prophetic = rng.random() < 0.5
+        c = normalize(src, flags, prophetic)
+        items = [["m", int(flags[x])] if x in flags else ["n", x] for x in src]
+        rows.append([items, prophetic, list(c.path), [int(x) for x in c.links], int(c.head_gap),
+                     int(c.tail_gap), c.repeats])
+    return rows
+
+
+def shape_rows(chains: pd.DataFrame, per: int = 3000) -> list[list]:
+    c = chains.sort_values("chain_id").reset_index(drop=True)
+    neighbours = c.path.map(lambda p: any(a == b for a, b in pairwise(p)))
+    special = np.flatnonzero(c.repeats.gt(0) | c.head_gap.ne(0) | neighbours)
+    pick = sorted({*_evenly(len(c), per), *special})
+    return [[[int(x) for x in r.path], [int(x) for x in r.links], int(r.head_gap), int(r.tail_gap)]
+            for r in c.iloc[pick].itertuples(index=False)]
+
+
 def _defaults() -> tuple[Fraction, int]:
     p = inspect.signature(common_link).parameters
     return Fraction(str(p["dominance"].default)), p["min_chains"].default
@@ -251,7 +282,9 @@ def vectors(g: IsnadGraph) -> dict:
             "inference": inference_rows(),
             "stratified": stratified_rows(g),
             "assess": assess_rows(g),
-            "report": report_rows(g)}
+            "report": report_rows(g),
+            "normalize": normalize_rows(),
+            "shape": shape_rows(g.frame("chains"))}
 
 
 def render(data: dict) -> str:

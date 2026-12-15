@@ -80,3 +80,14 @@ def test_assess_vectors_cover_every_flag_verdict_and_report_outcome():
     assert {row[2] != 0 for row in reports} == {True, False}
     assert any(all(v > 1 for v, _ in row[0]) for row in reports)  # no acceptable route
     assert any(len(row[0]) > 1 and row[2] != 0 for row in reports)  # shared across routes
+
+
+def test_normalize_vectors_cover_repeats_gaps_and_both_kinds_of_report():
+    data = json.loads(VECTORS.read_text(encoding="utf-8"))
+    rows, shapes = data["normalize"], data["shape"]
+    assert {row[1] for row in rows} == {True, False}
+    assert {f for row in rows for kind, f in row[0] if kind == "m"} == {1, 2, 4, 8}
+    assert any(row[6] > 0 for row in rows) and any(row[4] and row[5] for row in rows)
+    assert any(a == b for row in rows for a, b in zip(row[2], row[2][1:], strict=False))
+    assert any(row[0] and row[0][0] == -1 for row in shapes)
+    assert any(a == b for row in shapes for a, b in zip(row[0], row[0][1:], strict=False))

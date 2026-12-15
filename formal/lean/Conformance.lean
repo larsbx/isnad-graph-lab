@@ -30,6 +30,12 @@ with a mismatch, and prints the mismatches it found.
 * `report`: `[routes, best, shared]`, each route `[verdict, defects]`:
   `Assess.best`, `Assess.shared`.
 
+* `normalize`: `[items, prophetic, path, links, head, tail, repeats]` of a seeded
+  source chain: `Normalize.run (Normalize.source items prophetic)`;
+* `shape`: `[path, links, head, tail]` of a committed chain: one flag per link
+  (`links_length`), equal neighbours only across a gap (`wellFormed`), no head
+  gap on a prophetic chain (`prophetic_head`), flags within the four markers.
+
 With `--regions FILE` it instead checks the Quint model's critical years
 (`tools/verify.sh` writes FILE from the Quint REPL): `REGIONS` is
 `Regions.regionYears CUTS SPAN FIRST LAST`, and FIRST, 0 and 1 are cuts and
@@ -197,6 +203,38 @@ def report (j : Json) : Except String (Bool × String) := do
     s!"{a[0]!.compress} → best {best}, shared {shared}")
 
 end AssessRow
+
+namespace NormalizeRow
+open Isnad.Normalize
+
+def item (j : Json) : Except String Item := do
+  let a ← j.getArr?
+  match ← a[0]!.getStr? with
+  | "n" => pure (.narr (← a[1]!.getInt?))
+  | "m" => pure (.marker (← a[1]!.getNat?))
+  | x => throw s!"unknown item {x}"
+
+def nats (j : Json) : Except String (List Nat) := do (← j.getArr?).toList.mapM (·.getNat?)
+
+def normalize (j : Json) : Except String (Bool × String) := do
+  let a ← j.getArr?
+  let items ← (← a[0]!.getArr?).toList.mapM item
+  let (c, tail) := run (source items (← a[1]!.getBool?))
+  let ok := c.path == (← ints a[2]!) && c.links == (← nats a[3]!) && c.headGap == (← a[4]!.getNat?) &&
+    tail == (← a[5]!.getNat?) && c.repeats == (← a[6]!.getNat?)
+  return (ok, s!"{a[0]!.compress} → {c.path} {c.links} head {c.headGap} tail {tail} repeats {c.repeats}")
+
+def shape (j : Json) : Except String (Bool × String) := do
+  let a ← j.getArr?
+  let path ← ints a[0]!
+  let links ← nats a[1]!
+  let head ← a[2]!.getNat?
+  let tail ← a[3]!.getNat?
+  let ok := (path.isEmpty || links.length + 1 == path.length) && wfB path links &&
+    (path.head? != some (-1) || head == 0) && (head :: tail :: links).all (· < 16)
+  return (ok, s!"{a[0]!.compress} {a[1]!.compress} head {head}")
+
+end NormalizeRow
 
 def check (name : String) (rows : Array Json)
     (row : Json → Except String (Bool × String)) : IO Bool := do
@@ -378,4 +416,6 @@ def main (args : List String) : IO UInt32 := do
   let st ← check "stratified" (← IO.ofExcept (j.getObjValAs? (Array Json) "stratified")) stratifiedRow
   let ac ← check "assess" (← IO.ofExcept (j.getObjValAs? (Array Json) "assess")) AssessRow.chain
   let rp ← check "report" (← IO.ofExcept (j.getObjValAs? (Array Json) "report")) AssessRow.report
-  return if v && c && p && l && i && st && ac && rp then 0 else 1
+  let nm ← check "normalize" (← IO.ofExcept (j.getObjValAs? (Array Json) "normalize")) NormalizeRow.normalize
+  let sh ← check "shape" (← IO.ofExcept (j.getObjValAs? (Array Json) "shape")) NormalizeRow.shape
+  return if v && c && p && l && i && st && ac && rp && nm && sh then 0 else 1

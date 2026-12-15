@@ -540,14 +540,17 @@ properties of the corpus representation, dating bounds and link flags
   `verdict_sahih_iff`); and a report's: its best verdict is attained, it is
   acceptable iff a route is, a defect counts against it iff every acceptable
   route carries it, and the order of routes is immaterial (`best_spec`,
-  `best_acceptable_iff`, `shared_has`, `clean_route_clears`, `report_perm`).
+  `best_acceptable_iff`, `shared_has`, `clean_route_clears`, `report_perm`);
+* normalizing a source chain loses no gap marker, keeps the narrators in
+  order, and collapses a repeated narrator only where no marker intervenes
+  (`markers_conserved`, `gap_iff`, `path_sublist`, `wellFormed`, `no_markers`).
 
 Two checks tie the proofs to the code and the data:
 
 * the Python verdicts, chain and report assessments, lifeline phases, common
   links and defect-lift statistics on the committed graph, and the chain
   inference and further statistics on seeded cases, are checked against the
-  Lean model (`formal/vectors`, 21,324 rows, all agree; the exact p in exact arithmetic,
+  Lean model (`formal/vectors`, 28,067 rows, all agree; the exact p in exact arithmetic,
   so scipy's floating-point p values are confirmed to a relative 10⁻⁹, down to
   4.8 × 10⁻⁶³);
 * the transmission process, with formulas of transmission, irsāl and tadlīs,
