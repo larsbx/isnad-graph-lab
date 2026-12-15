@@ -91,3 +91,12 @@ def test_normalize_vectors_cover_repeats_gaps_and_both_kinds_of_report():
     assert any(a == b for row in rows for a, b in zip(row[2], row[2][1:], strict=False))
     assert any(row[0] and row[0][0] == -1 for row in shapes)
     assert any(a == b for row in shapes for a, b in zip(row[0], row[0][1:], strict=False))
+
+
+def test_lifespan_vectors_cover_every_basis_and_both_conflicts():
+    rows = json.loads(VECTORS.read_text(encoding="utf-8"))["lifespan"]
+    assert {row[1][4] for row in rows} == {"recorded", "age", "prior", "none"}
+    assert {row[1][5] for row in rows} == {"recorded", "tabaqa", "none"}
+    conflicts = [row for row in rows if row[1][6]]
+    assert any(e[1][0] > e[0][1] for e, _ in conflicts)  # born after the recorded death
+    assert any(e[2] is not None and e[1][0] <= e[0][1] for e, _ in conflicts)  # age mismatch

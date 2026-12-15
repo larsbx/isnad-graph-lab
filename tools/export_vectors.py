@@ -39,6 +39,11 @@
   each item ``["n", id]`` or ``["m", flag]``.
 * ``shape``: ``[path, links, head_gap, tail_gap]`` of committed chains, evenly
   spaced, and every one with a repeat, a head gap or equal neighbours.
+* ``lifespan``: ``[[death, birth, age, tabaqa], [birth_lo, birth_hi, death_lo, death_hi,
+  birth_basis, death_basis, conflict, 2·birth_est, 2·death_est]]`` of a narrator:
+  the evidence as ``lifespan.lifespans`` reads it (each range ``[lo, hi]`` or
+  null) and the committed bounds; narrators evenly spaced by id, one per
+  distinct basis and conflict, and every one with an age and a recorded death.
 * ``stratified``: ``[strata, risk_ratio_mh | null, risk_ratio_status, z_cmh | null,
   p_exact | null, n_informative_strata]`` as ``assess.stratified_inference``
   computes them, each stratum ``[a, n1, b, n0]``: every published defect-lift
@@ -68,7 +73,7 @@ from isnad_graph.build import explode_links
 from isnad_graph.chains import normalize
 from isnad_graph.graph import IsnadGraph
 from isnad_graph.inference import Mention, abstention, infer_source_chain
-from isnad_graph.lifespan import estimate
+from isnad_graph.lifespan import AGE_TOL, _interval, estimate, tabaqa_deaths
 from isnad_graph.lives import link_windows, phases
 from isnad_graph.schema import PROPHET_ID, LinkFlag, Provenance
 from isnad_graph.sigha import Mode, mode_class
@@ -213,6 +218,27 @@ def shape_rows(chains: pd.DataFrame, per: int = 3000) -> list[list]:
             for r in c.iloc[pick].itertuples(index=False)]
 
 
+def lifespan_rows(narrators: pd.DataFrame, per: int = 3000) -> list[list]:
+    n = narrators.sort_values("id").reset_index(drop=True)
+    rec = _interval(n.death_year_raw, n.death_year)
+    tab = tabaqa_deaths(n.tabaka, rec.lo).reindex(n.tabaka.to_numpy()).set_axis(n.index)
+    birth = _interval(n.birth_year_raw, n.birth_year)
+    age = pd.to_numeric(n.age_raw, errors="coerce")
+    est = estimate(n)
+    life = (rec.lo + rec.hi) / 2 - (birth.lo + birth.hi) / 2
+    edge = ((life - age).abs() - AGE_TOL).abs().le(0.5).fillna(False).to_numpy(bool)
+    outcome = n[["birth_basis", "death_basis", "bio_conflict"]].astype(str)
+    aged = (age.notna() & rec.lo.notna()).to_numpy(bool)
+    pick = sorted({*_evenly(len(n), per), *np.flatnonzero(~outcome.duplicated()),
+                   *np.flatnonzero(edge), *np.flatnonzero(aged)})
+    rng = lambda f, i: None if pd.isna(f.lo[i]) else [_int(f.lo[i]), _int(f.hi[i])]  # noqa: E731
+    twice = lambda v: None if pd.isna(v) else _half(float(v))  # noqa: E731
+    return [[[rng(rec, i), rng(birth, i), _int(age[i]), rng(tab, i)],
+             [_int(n.birth_lo[i]), _int(n.birth_hi[i]), _int(n.death_lo[i]), _int(n.death_hi[i]),
+              n.birth_basis[i], n.death_basis[i], bool(n.bio_conflict[i]),
+              twice(est.birth_est[i]), twice(est.death_est[i])]] for i in pick]
+
+
 def _defaults() -> tuple[Fraction, int]:
     p = inspect.signature(common_link).parameters
     return Fraction(str(p["dominance"].default)), p["min_chains"].default
@@ -284,7 +310,8 @@ def vectors(g: IsnadGraph) -> dict:
             "assess": assess_rows(g),
             "report": report_rows(g),
             "normalize": normalize_rows(),
-            "shape": shape_rows(g.frame("chains"))}
+            "shape": shape_rows(g.frame("chains")),
+            "lifespan": lifespan_rows(g.frame("narrators"))}
 
 
 def render(data: dict) -> str:

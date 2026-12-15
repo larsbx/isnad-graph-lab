@@ -543,14 +543,19 @@ properties of the corpus representation, dating bounds and link flags
   `best_acceptable_iff`, `shared_has`, `clean_route_clears`, `report_perm`);
 * normalizing a source chain loses no gap marker, keeps the narrators in
   order, and collapses a repeated narrator only where no marker intervenes
-  (`markers_conserved`, `gap_iff`, `path_sublist`, `wellFormed`, `no_markers`).
+  (`markers_conserved`, `gap_iff`, `path_sublist`, `wellFormed`, `no_markers`);
+* a narrator's life bounds contain every date the recorded evidence allows,
+  so an `impossible` link is ruled out by the records themselves, and an
+  `implausible` one under the stated 120-year and ṭabaqa assumptions
+  (`documented_sound`, `impossible_sound_evidence`, `bounds_sound`,
+  `refuted_sound_assumed`).
 
 Two checks tie the proofs to the code and the data:
 
 * the Python verdicts, chain and report assessments, lifeline phases, common
   links and defect-lift statistics on the committed graph, and the chain
   inference and further statistics on seeded cases, are checked against the
-  Lean model (`formal/vectors`, 28,067 rows, all agree; the exact p in exact arithmetic,
+  Lean model (`formal/vectors`, 35,811 rows, all agree; the exact p in exact arithmetic,
   so scipy's floating-point p values are confirmed to a relative 10⁻⁹, down to
   4.8 × 10⁻⁶³);
 * the transmission process, with formulas of transmission, irsāl and tadlīs,

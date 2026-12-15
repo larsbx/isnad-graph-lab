@@ -36,6 +36,9 @@ with a mismatch, and prints the mismatches it found.
   (`links_length`), equal neighbours only across a gap (`wellFormed`), no head
   gap on a prophetic chain (`prophetic_head`), flags within the four markers.
 
+* `lifespan`: `[[death, birth, age, tabaqa], expected]` of a narrator, each range
+  `[lo, hi]` or null: `Lifespan.Evidence.span` and its point estimates (twice).
+
 With `--regions FILE` it instead checks the Quint model's critical years
 (`tools/verify.sh` writes FILE from the Quint REPL): `REGIONS` is
 `Regions.regionYears CUTS SPAN FIRST LAST`, and FIRST, 0 and 1 are cuts and
@@ -236,6 +239,35 @@ def shape (j : Json) : Except String (Bool × String) := do
 
 end NormalizeRow
 
+namespace LifespanRow
+open Isnad.Lifespan
+
+def range (j : Json) : Except String (Option (Int × Int)) :=
+  if j.isNull then pure none else do
+    let a ← j.getArr?
+    return some (← a[0]!.getInt?, ← a[1]!.getInt?)
+
+def birthBasis : BirthBasis → String
+  | .recorded => "recorded" | .age => "age" | .prior => "prior" | .none => "none"
+
+def deathBasis : DeathBasis → String
+  | .recorded => "recorded" | .tabaqa => "tabaqa" | .none => "none"
+
+def row (j : Json) : Except String (Bool × String) := do
+  let a ← j.getArr?
+  let ev ← a[0]!.getArr?
+  let e : Evidence := { death := ← range ev[0]!, birth := ← range ev[1]!, age := ← optInt ev[2]!,
+                        tabaqa := ← range ev[3]! }
+  let s := e.span
+  let x ← a[1]!.getArr?
+  let ok := s.birthLo == (← optInt x[0]!) && s.birthHi == (← optInt x[1]!) &&
+    s.deathLo == (← optInt x[2]!) && s.deathHi == (← optInt x[3]!) &&
+    birthBasis s.birthBasis == (← x[4]!.getStr?) && deathBasis s.deathBasis == (← x[5]!.getStr?) &&
+    s.conflict == (← x[6]!.getBool?) && s.birthEst2 == (← optInt x[7]!) && s.deathEst2 == (← optInt x[8]!)
+  return (ok, s!"{a[0]!.compress} → {repr s}, est {s.birthEst2} {s.deathEst2}")
+
+end LifespanRow
+
 def check (name : String) (rows : Array Json)
     (row : Json → Except String (Bool × String)) : IO Bool := do
   let mut bad : Array String := #[]
@@ -418,4 +450,5 @@ def main (args : List String) : IO UInt32 := do
   let rp ← check "report" (← IO.ofExcept (j.getObjValAs? (Array Json) "report")) AssessRow.report
   let nm ← check "normalize" (← IO.ofExcept (j.getObjValAs? (Array Json) "normalize")) NormalizeRow.normalize
   let sh ← check "shape" (← IO.ofExcept (j.getObjValAs? (Array Json) "shape")) NormalizeRow.shape
-  return if v && c && p && l && i && st && ac && rp && nm && sh then 0 else 1
+  let ls ← check "lifespan" (← IO.ofExcept (j.getObjValAs? (Array Json) "lifespan")) LifespanRow.row
+  return if v && c && p && l && i && st && ac && rp && nm && sh && ls then 0 else 1

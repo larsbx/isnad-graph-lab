@@ -11,3 +11,4 @@ import IsnadFormal.Regions
 import IsnadFormal.Transmission
 import IsnadFormal.Assess
 import IsnadFormal.Normalize
+import IsnadFormal.Lifespan
